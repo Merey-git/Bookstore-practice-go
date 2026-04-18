@@ -1,15 +1,16 @@
 package handlers
 
 import (
+	"bookstore/database"
 	"bookstore/models"
-	"github.com/gin-gonic/gin"
 	"net/http"
+
+	"github.com/gin-gonic/gin"
 )
 
-var categories []models.Category
-var categoryNextID = 1
-
 func GetCategories(c *gin.Context) {
+	var categories []models.Category
+	database.DB.Find(&categories)
 	c.JSON(http.StatusOK, categories)
 }
 
@@ -23,8 +24,6 @@ func CreateCategory(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Name is required"})
 		return
 	}
-	category.ID = categoryNextID
-	categoryNextID++
-	categories = append(categories, category)
+	database.DB.Create(&category)
 	c.JSON(http.StatusCreated, category)
 }

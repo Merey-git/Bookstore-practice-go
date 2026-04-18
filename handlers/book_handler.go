@@ -1,37 +1,35 @@
 package handlers
 
 import (
+	"bookstore/database"
 	"bookstore/models"
-	"github.com/gin-gonic/gin"
 	"net/http"
 	"strconv"
-)
 
-var books []models.Book
-var bookNextID = 1
+	"github.com/gin-gonic/gin"
+)
 
 func GetBooks(c *gin.Context) {
 	categoryParam := c.Query("category")
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	pageSize := 2
 
-	var filtered []models.Book
-	for _, b := range books {
-		if categoryParam == "" || strconv.Itoa(b.CategoryID) == categoryParam {
-			filtered = append(filtered, b)
-		}
+	query := database.DB.Model(&models.Book{})
+	if categoryParam != "" {
+		query = query.Where("category_id = ?", categoryParam)
 	}
 
-	start := (page - 1) * pageSize
-	if start >= len(filtered) {
-		c.JSON(http.StatusOK, []models.Book{})
-		return
-	}
-	end := start + pageSize
-	if end > len(filtered) {
-		end = len(filtered)
-	}
-	c.JSON(http.StatusOK, filtered[start:end])
+	var total int64
+	query.Count(&total)
+
+	var books []models.Book
+	query.Offset((page - 1) * pageSize).Limit(pageSize).Find(&books)
+
+	c.JSON(http.StatusOK, gin.H{
+		"data":  books,
+		"page":  page,
+		"total": total,
+	})
 }
 
 func CreateBook(c *gin.Context) {
@@ -48,69 +46,47 @@ func CreateBook(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Price must be greater than 0"})
 		return
 	}
-	book.ID = bookNextID
-	bookNextID++
-	books = append(books, book)
+	database.DB.Create(&book)
 	c.JSON(http.StatusCreated, book)
 }
 
 func GetBookByID(c *gin.Context) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid ID"})
+	var book models.Book
+	if err := database.DB.First(&book, c.Param("id")).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Book not found"})
 		return
 	}
-	for _, b := range books {
-		if b.ID == id {
-			c.JSON(http.StatusOK, b)
-			return
-		}
-	}
-	c.JSON(http.StatusNotFound, gin.H{"error": "Book not found"})
+	c.JSON(http.StatusOK, book)
 }
 
 func UpdateBook(c *gin.Context) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid ID"})
+	var book models.Book
+	if err := database.DB.First(&book, c.Param("id")).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Book not found"})
 		return
 	}
-	var updated models.Book
-	if err := c.ShouldBindJSON(&updated); err != nil {
+	if err := c.ShouldBindJSON(&book); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid input"})
 		return
 	}
-	if updated.Title == "" {
+	if book.Title == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Title is required"})
 		return
 	}
-	if updated.Price <= 0 {
+	if book.Price <= 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Price must be greater than 0"})
 		return
 	}
-	for i, b := range books {
-		if b.ID == id {
-			updated.ID = id
-			books[i] = updated
-			c.JSON(http.StatusOK, updated)
-			return
-		}
-	}
-	c.JSON(http.StatusNotFound, gin.H{"error": "Book not found"})
+	database.DB.Save(&book)
+	c.JSON(http.StatusOK, book)
 }
 
 func DeleteBook(c *gin.Context) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid ID"})
+	var book models.Book
+	if err := database.DB.First(&book, c.Param("id")).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Book not found"})
 		return
 	}
-	for i, b := range books {
-		if b.ID == id {
-			books = append(books[:i], books[i+1:]...)
-			c.JSON(http.StatusOK, gin.H{"message": "Book deleted"})
-			return
-		}
-	}
-	c.JSON(http.StatusNotFound, gin.H{"error": "Book not found"})
+	database.DB.Delete(&book)
+	c.JSON(http.StatusOK, gin.H{"message": "Book deleted"})
 }

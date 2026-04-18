@@ -1,15 +1,16 @@
 package handlers
 
 import (
+	"bookstore/database"
 	"bookstore/models"
-	"github.com/gin-gonic/gin"
 	"net/http"
+
+	"github.com/gin-gonic/gin"
 )
 
-var authors []models.Author
-var authorNextID = 1
-
 func GetAuthors(c *gin.Context) {
+	var authors []models.Author
+	database.DB.Find(&authors)
 	c.JSON(http.StatusOK, authors)
 }
 
@@ -23,8 +24,6 @@ func CreateAuthor(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Name is required"})
 		return
 	}
-	author.ID = authorNextID
-	authorNextID++
-	authors = append(authors, author)
+	database.DB.Create(&author)
 	c.JSON(http.StatusCreated, author)
 }
